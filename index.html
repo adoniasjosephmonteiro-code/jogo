@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ayla, Minha Constelação - Versão Final</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        body {
+            margin: 0;
+            background-color: #000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            color: #fff;
+            font-family: 'Press Start 2P', cursive;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #game-container {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            background: #000;
+            border: 4px solid #222;
+        }
+
+        canvas {
+            display: block;
+            image-rendering: pixelated;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+const STATES = { INTRO: 0, PLAYING: 1, WIN_SCENE: 2, END_TEXT: 3 };
+let currentState = STATES.INTRO;
+let frame = 0;
+let piecesCollected = 0;
+let textOpacity = 0;
+let floatingHearts = [];
+
+// Configuração do Jogador (Você)
+let player = { x: 70, y: 80, speed: 5 };
+
+// MAPA TOTALMENTE LIVRE: Passagens e portas bem largas para livre exploração entre os cômodos
+const walls = [
+    {x: 30, y: 30, w: 740, h: 15},
+    {x: 30, y: 550, w: 740, h: 15},
+    {x: 30, y: 30, w: 15, h: 535},
+    {x: 755, y: 30, w: 15, h: 535},
+    
+    // Divisórias de cômodos com aberturas gigantes
+    {x: 280, y: 30, w: 15, h: 110},
+    {x: 280, y: 260, w: 15, h: 140},
+    {x: 280, y: 500, w: 15, h: 65},
+    
+    {x: 530, y: 30, w: 15, h: 200},
+    {x: 530, y: 430, w: 15, h: 130},
+    
+    {x: 30, y: 340, w: 150, h: 15}
+];
+
+// Posições dos 4 pedaços do coração gigante
+let heartPieces = [
+    {id: 1, x: 140, y: 140, collected: false, part: 'top-left'},
+    {id: 2, x: 140, y: 450, collected: false, part: 'top-right'},
+    {id: 3, x: 410, y: 160, collected: false, part: 'bottom-left'},
+    {id: 4, x: 640, y: 440, collected: false, part: 'bottom-right'}
+];
+
+function checkCollision(nx, ny, w, h) {
+    for (let wall of walls) {
+        if (nx < wall.x + wall.w && nx + w > wall.x &&
+            ny < wall.y + wall.h && ny + h > wall.y) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// Retornando à Skin Detalhada Anterior (Você)
+function drawYouDetailed(x, y, anim) {
+    let wave = Math.sin(anim) * 4;
+    ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+    ctx.beginPath(); ctx.ellipse(x + 16, y + 36, 14, 4, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = "#18181b"; ctx.fillRect(x + 2, y + 10, 28, 6); 
+    ctx.fillStyle = "#0c0c0e"; ctx.fillRect(x + 4, y + 16, 24, 18); 
+
+    ctx.fillStyle = "#18181b"; 
+    ctx.fillRect(x, y + 12 + wave, 4, 14); ctx.fillRect(x + 28, y + 12 - wave, 4, 14);
+
+    ctx.fillStyle = "#e2b693"; ctx.fillRect(x + 6, y - 10, 20, 22); 
+    ctx.fillStyle = "#ffdbac"; ctx.fillRect(x + 6, y - 10, 20, 18); 
+
+    ctx.fillStyle = "#111"; ctx.fillRect(x + 9, y - 2, 3, 4); ctx.fillRect(x + 20, y - 2, 3, 4);
+
+    ctx.fillStyle = "#991b1b"; ctx.fillRect(x + 4, y - 18, 24, 10);
+    ctx.fillStyle = "#dc2626"; ctx.fillRect(x + 6, y - 20, 20, 8); 
+    ctx.fillRect(x + 2, y - 12, 4, 10); ctx.fillRect(x + 26, y - 12, 4, 10);
+
+    ctx.fillStyle = "#1e293b"; ctx.fillRect(x + 5, y + 34, 7, 4 + wave);
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(x + 20, y + 34, 7, 4 - wave);
+}
+
+// Retornando à Skin Detalhada Anterior (Ayla)
+function drawAylaDetailed(x, y) {
+    ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+    ctx.beginPath(); ctx.ellipse(x + 16, y + 36, 14, 4, 0, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = "#6b21a8"; ctx.fillRect(x + 2, y + 10, 28, 6);
+    ctx.fillStyle = "#581c87"; ctx.fillRect(x + 4, y + 16, 24, 18);
+    ctx.fillStyle = "#6b21a8"; ctx.fillRect(x, y + 12, 4, 14); ctx.fillRect(x + 28, y + 12, 4, 14);
+
+    ctx.fillStyle = "#e2b693"; ctx.fillRect(x + 6, y - 10, 20, 22);
+    ctx.fillStyle = "#ffdbac"; ctx.fillRect(x + 6, y - 10, 20, 18);
+
+    ctx.fillStyle = "#2d1606"; ctx.fillRect(x + 4, y - 16, 24, 26);
+    ctx.fillStyle = "#4a2810"; ctx.fillRect(x + 6, y - 18, 20, 8);
+    ctx.fillRect(x + 1, y - 8, 5, 24); ctx.fillRect(x + 26, y - 8, 5, 24);
+
+    ctx.fillStyle = "#c084fc"; ctx.fillRect(x + 4, y - 8, 4, 3); ctx.fillRect(x + 24, y - 8, 4, 3);
+    ctx.fillStyle = "#222"; ctx.fillRect(x + 9, y - 2, 3, 4); ctx.fillRect(x + 20, y - 2, 3, 4);
+
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(x + 10, y + 8, 12, 4);
+    ctx.fillStyle = "#94a3b8"; ctx.fillRect(x + 12, y + 8, 2, 4); ctx.fillRect(x + 18, y + 8, 2, 4);
+
+    ctx.fillStyle = "#1f2937"; ctx.fillRect(x + 5, y + 34, 7, 4); ctx.fillRect(x + 20, y + 34, 7, 4);
+}
+
+function drawHeartPiece(x, y, type) {
+    ctx.fillStyle = "#ef4444";
+    const t = 3; const g = 3;
+    if (type === 'top-left') {
+        ctx.fillRect(x + 6, y, 12, t); ctx.fillRect(x, y + t + g, 18, t);
+    } else if (type === 'top-right') {
+        ctx.fillRect(x, y, 12, t); ctx.fillRect(x - 6, y + t + g, 18, t);
+    } else if (type === 'bottom-left') {
+        ctx.fillRect(x, y, 18, t); ctx.fillRect(x + 6, y + t + g, 12, t);
+    } else if (type === 'bottom-right') {
+        ctx.fillRect(x - 12, y, 18, t); ctx.fillRect(x - 12, y + t + g, 12, t);
+    }
+}
+
+function drawGiantHeartHUD() {
+    let hx = 400, hy = 55;
+    ctx.fillStyle = "rgba(255,255,255,0.2)";
+    ctx.font = "8px 'Press Start 2P'";
+    ctx.textAlign = "center";
+    ctx.fillText("CORAÇÃO", hx, hy - 18);
+
+    heartPieces.forEach(p => {
+        if (p.collected) {
+            ctx.fillStyle = "#ef4444";
+            if (p.part === 'top-left') {
+                ctx.fillRect(hx - 24, hy, 20, 6); ctx.fillRect(hx - 28, hy + 8, 26, 6); ctx.fillRect(hx - 28, hy + 16, 26, 6);
+            }
+            if (p.part === 'top-right') {
+                ctx.fillRect(hx + 4, hy, 20, 6); ctx.fillRect(hx + 2, hy + 8, 26, 6); ctx.fillRect(hx + 2, hy + 16, 26, 6);
+            }
+            if (p.part === 'bottom-left') {
+                ctx.fillRect(hx - 28, hy + 24, 26, 6); ctx.fillRect(hx - 20, hy + 32, 18, 6); ctx.fillRect(hx - 10, hy + 40, 8, 6);
+            }
+            if (p.part === 'bottom-right') {
+                ctx.fillRect(hx + 2, hy + 24, 26, 6); ctx.fillRect(hx + 2, hy + 32, 18, 6); ctx.fillRect(hx + 2, hy + 40, 8, 6);
+            }
+        }
+    });
+}
+
+// CHUVA DE VÁRIOS CORAÇÕES FLUTUANTES PARA O CENÁRIO FINAL
+function updateAndDrawFloatingHearts() {
+    if (frame % 8 === 0 && floatingHearts.length < 50) {
+        floatingHearts.push({
+            x: Math.random() * 720 + 40,
+            y: 620,
+            size: Math.random() * 6 + 6,
+            speed: Math.random() * 2 + 1,
+            wobble: Math.random() * 3
+        });
+    }
+
+    ctx.fillStyle = "#f43f5e";
+    floatingHearts.forEach((h, index) => {
+        h.y -= h.speed;
+        h.x += Math.sin(frame * 0.04 + h.wobble) * 0.6;
+        
+        ctx.fillRect(h.x, h.y, h.size, h.size);
+        ctx.fillRect(h.x - h.size/2, h.y - h.size/2, h.size/2, h.size/2);
+        ctx.fillRect(h.x + h.size, h.y - h.size/2, h.size/2, h.size/2);
+
+        if (h.y < -30) floatingHearts.splice(index, 1);
+    });
+}
+
+function gameLoop() {
+    frame++;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (currentState === STATES.INTRO) {
+        ctx.fillStyle = "#fff"; ctx.font = "14px 'Press Start 2P'"; ctx.textAlign = "center";
+        ctx.fillText("NUMA VIDA TRISTE...", 400, 300);
+        if (frame > 100) { currentState = STATES.PLAYING; frame = 0; }
+
+    } else if (currentState === STATES.PLAYING) {
+        // CHÃO REESTILIZADO ESTILO FNAF (Placas escuras com ranhuras discretas)
+        for (let gx = 0; gx < 800; gx += 40) {
+            for (let gy = 0; gy < 600; gy += 40) {
+                if ((gx / 40 + gy / 40) % 2 === 0) {
+                    ctx.fillStyle = "#1a1a22"; ctx.fillRect(gx, gy, 40, 40);
+                    ctx.fillStyle = "#25252e"; ctx.fillRect(gx + 1, gy + 1, 38, 1);
+                } else {
+                    ctx.fillStyle = "#09090b"; ctx.fillRect(gx, gy, 40, 40);
+                }
+            }
+        }
+
+        // Paredes em Linhas Brancas Estilo Retro Scanline
+        walls.forEach(wall => {
+            ctx.fillStyle = "#ffffff";
+            for (let wy = wall.y; wy < wall.y + wall.h; wy += 6) {
+                ctx.fillRect(wall.x, wy, wall.w, 2);
+            }
+        });
+
+        // Coletando as Partes do Coração Gigante
+        heartPieces.forEach(p => {
+            if (!p.collected) {
+                drawHeartPiece(p.x, p.y, p.part);
+                if (Math.abs(player.x + 16 - p.x) < 32 && Math.abs(player.y + 20 - p.y) < 32) {
+                    p.collected = true;
+                    piecesCollected++;
+                    if (piecesCollected >= 4) { currentState = STATES.WIN_SCENE; frame = 0; }
+                }
+            }
+        });
+
+        drawGiantHeartHUD();
+
+        // Movimentação Dinâmica
+        let dx = 0, dy = 0;
+        if (keys.ArrowUp || keys.w) dy = -player.speed;
+        if (keys.ArrowDown || keys.s) dy = player.speed;
+        if (keys.ArrowLeft || keys.a) dx = -player.speed;
+        if (keys.ArrowRight || keys.d) dx = player.speed;
+
+        if (dx !== 0 && !checkCollision(player.x + dx, player.y, 32, 38)) player.x += dx;
+        if (dy !== 0 && !checkCollision(player.x, player.y + dy, 32, 38)) player.y += dy;
+
+        let walkAnim = (dx !== 0 || dy !== 0) ? frame * 0.22 : 0;
+        drawYouDetailed(player.x, player.y, walkAnim);
+
+    } else if (currentState === STATES.WIN_SCENE) {
+        // Ativação da chuva massiva de corações ao redor do abraço
+        updateAndDrawFloatingHearts();
+
+        // Posicionamento do casal se abraçando no centro
+        drawYouDetailed(365, 270, 0);
+        drawAylaDetailed(395, 270);
+
+        // Coração gigante centralizado completo batendo em cima deles
+        let pulse = Math.sin(frame * 0.12) * 3;
+        ctx.fillStyle = "#ef4444";
+        ctx.fillRect(375 - pulse, 200, 44 + pulse * 2, 16);
+
+        if (frame > 160) { currentState = STATES.END_TEXT; frame = 0; }
+
+    } else if (currentState === STATES.END_TEXT) {
+        // Corações continuam subindo infinitamente na tela de créditos/texto
+        updateAndDrawFloatingHearts();
+
+        if (textOpacity < 1) textOpacity += 0.01;
+        ctx.fillStyle = `rgba(255, 255, 255, ${textOpacity})`;
+        ctx.font = "10px 'Press Start 2P'"; ctx.textAlign = "center";
+        
+        ctx.fillText("TEM PESSOAS QUE CHEGAM DO NADA", 400, 180);
+        ctx.fillText("E SE TORNAM TUDO,", 400, 220);
+        ctx.fillText("VOCÊ É O DOCE QUE EU PRECISAVA", 400, 290);
+        ctx.fillText("NA MINHA VIDA.", 400, 330);
+        
+        ctx.fillStyle = `rgba(244, 63, 94, ${textOpacity})`;
+        ctx.font = "14px 'Press Start 2P'";
+        ctx.fillText("EU TE AMO", 400, 420);
+    }
+
+    requestAnimationFrame(gameLoop);
+}
+
+let keys = {};
+window.addEventListener('keydown', e => keys[e.key] = true);
+window.addEventListener('keyup', e => keys[e.key] = false);
+
+gameLoop();
+</script>
+</body>
+</html>
